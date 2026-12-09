@@ -25,7 +25,7 @@ DOCUMENTATION = (
     ("Connect OVHcloud", "In Account, open OVHcloud key creation and sign in on the OVHcloud site. Create the keys with the permissions supplied by the link. Copy the application key, application secret and consumer key into their fields and choose Save."),
     ("Search and register", "Type a full domain name, or type a name and a list of endings. Public prices are indicative. Connect your account to check exact availability. Choose a result, prepare the order and review the holder, registration period, total with tax and the terms."),
     ("Payment and order status", "Select the saved default method at confirmation to pay within the order, when it is offered. Otherwise, OD Access opens the OVHcloud order for payment in your browser. Use Orders to check status. Check the OVHcloud order history if checkout returned an uncertain result."),
-    ("Account details and local data", "For domains that require additional registry information, provide it in Registration details. You can enter an existing OVHcloud holder contact ID. Windows protects saved API keys and the order list with encryption for your Windows user."),
+    ("Account details and local data", "OD Access uses your OVHcloud account details and the default DNS settings. Registration details appears when the registry requires extra information or consent. Windows encrypts saved API keys and the order list for your Windows user."),
 )
 
 

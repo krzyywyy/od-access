@@ -61,7 +61,6 @@ def _error_text(error):
             "checkout_uncertain": _("OVHcloud did not confirm the response. Open Orders and check the status before trying again."),
             "need_consent": _("Confirm the terms and consent to immediate processing before placing the order."),
             "required_field": _("Complete this required field: {detail}"),
-            "invalid_contact": _("Enter a valid numeric contact ID from OVHcloud."),
             "invalid_json": _("Enter valid JSON for this field: {detail}"),
             "no_match": _("OVHcloud has not returned a unique matching order. Check your orders on the OVHcloud website."),
             "missing_order": _("This order is no longer in the local list."),
@@ -308,10 +307,6 @@ class RequirementsDialog(Dialog):
         scroll.SetScrollRate(0, self.FromDIP(10))
         self.body.Add(scroll, 1, wx.EXPAND | wx.BOTTOM, self.gap)
         labels = {
-            "OWNER_CONTACT": _("Holder contact ID (optional)"),
-            "ADMIN_ACCOUNT": _("Administrative contact account (optional)"),
-            "TECH_ACCOUNT": _("Technical contact account (optional)"),
-            "DNS": _("Name servers, separated by semicolons (optional)"),
             "OWNER_LEGAL_AGE": _("I confirm the holder meets the minimum age."),
             "ACCEPT_CONDITIONS": _("I accept the registry’s special conditions."),
         }
@@ -327,7 +322,7 @@ class RequirementsDialog(Dialog):
                 fields.Add(legend, 0, wx.BOTTOM, self.FromDIP(3))
                 field = wx.TextCtrl(scroll, name=label)
             fields.Add(field, 0, wx.EXPAND | wx.BOTTOM, self.gap)
-            self._fields[requirement.label] = requirement, field, checked
+            self._fields[requirement.label] = field, checked
             self._tasks.append(field)
         scroll.FitInside()
         scroll.SetMinSize((self.width, min(fields.GetMinSize().height, self.FromDIP(250))))
@@ -336,15 +331,15 @@ class RequirementsDialog(Dialog):
         self._button(row, _("Cancel"), self._cancel, wx.ID_CANCEL)
         self._finish_layout()
         if self._fields:
-            next(iter(self._fields.values()))[1].SetFocus()
+            next(iter(self._fields.values()))[0].SetFocus()
 
     def _accept(self):
-        for label, (requirement, field, checked) in self._fields.items():
+        for label, (field, checked) in self._fields.items():
             if checked:
                 value = "true" if field.GetValue() else ""
             else:
                 value = field.GetValue().strip()
-            if requirement.required and not value:
+            if not value:
                 self._error(ServiceError("required_field", field.GetLabel() if checked else field.GetName()))
                 field.SetFocus()
                 return

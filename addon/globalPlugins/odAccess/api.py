@@ -20,7 +20,6 @@ REQUIREMENTS_PAGE = "https://docs.ovhcloud.com/en/guides/web-cloud/domains/api-d
 # Each rule corresponds to a route called by OD Access.
 RIGHTS = (
     ("GET", "/me"),
-    ("GET", "/me/contact/*"),
     ("GET", "/me/order"),
     ("GET", "/me/order/*"),
     ("GET", "/me/payment/method"),
@@ -98,7 +97,7 @@ class Client:
         if query:
             url += "?" + urlencode(query)
         body = "" if data is None else json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-        headers = {"Accept": "application/json", "User-Agent": "OD-Access/1.0.0"}
+        headers = {"Accept": "application/json", "User-Agent": "OD-Access/1.0.1"}
         if method == "POST":
             headers["Content-Type"] = "application/json"
         if not public:

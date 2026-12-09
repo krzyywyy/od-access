@@ -44,6 +44,19 @@ class FixtureClient:
         self.item = "standard domain"
         self.default = 11
         self.checkout_response = {"orderId": 12345, "url": "https://www.ovh.com/cgi-bin/order/displayOrder.cgi?orderId=12345"}
+        self.requirements = [
+            {"label": "OWNER_LEGAL_AGE", "type": "bool"},
+            {"label": "OWNER_CONTACT", "type": "/me/contact", "required": False},
+            {"label": "ADMIN_ACCOUNT", "type": "Nichandle"},
+            {"label": "TECH_ACCOUNT", "type": "Nichandle", "required": True},
+            {"label": "DNS", "type": "string", "required": False},
+            {"label": "DNS_SERVERS", "type": "string", "required": True},
+            {"label": "DNS_ZONE", "type": "boolean", "required": True},
+            {"label": "Zone File", "type": "string"},
+            {"label": "zoneRecords", "type": "json", "required": True},
+            {"label": "OPTIONAL_CART_SETTING", "type": "string", "required": False},
+            {"label": "SETTING_WITHOUT_REQUIRED_FLAG", "type": "string"},
+        ]
 
     def unix_time(self):
         return WHEN
@@ -53,10 +66,7 @@ class FixtureClient:
         if path == CART + "/domain":
             return [OFFER, {**OFFER, "action": "transfer"}]
         if path == CART + "/item/1/requiredConfiguration":
-            return [
-                {"label": "OWNER_LEGAL_AGE", "type": "bool", "required": True},
-                {"label": "OWNER_CONTACT", "type": "/me/contact", "required": False},
-            ]
+            return self.requirements
         if path == CART + "/checkout":
             return {
                 "contracts": [{"name": "Terms", "url": "https://www.ovhcloud.com/"}],
@@ -147,6 +157,35 @@ class OrderTests(unittest.TestCase):
 
     def checkouts(self):
         return [data for method, path, data in self.client.calls if method == "POST" and path.endswith("/checkout")]
+
+    def test_account_and_dns_settings_are_left_to_ovhcloud(self):
+        self.client.requirements = [
+            field for field in self.client.requirements if field["label"] != "OWNER_LEGAL_AGE"
+        ]
+        draft = self.service.prepare(self.draft.offer, "P1Y")
+        self.assertEqual(draft.requirements, ())
+        review = self.service.review(draft, {})
+        self.assertEqual(review.holder, ACCOUNT["name"])
+        self.assertIn(("GET", CART + "/checkout", None), self.client.calls)
+        cart_writes = [(path, value) for method, path, value in self.client.calls if method == "POST"]
+        path, item = cart_writes[-1]
+        self.assertEqual(path, CART + "/domain")
+        self.assertEqual(item, {
+            "domain": "example.pl", "duration": "P1Y", "quantity": 1, "pricingMode": "create-default",
+        })
+        self.assertFalse(any(path.endswith("/configuration") for path, _ in cart_writes))
+
+    def test_only_required_registry_inputs_are_posted(self):
+        self.assertEqual(self.draft.requirements, (domains.Requirement("OWNER_LEGAL_AGE", "bool"),))
+        review = self.service.review(self.draft, {
+            "OWNER_LEGAL_AGE": "true", "ADMIN_ACCOUNT": "different-ovh",
+            "OWNER_CONTACT": "123", "DNS": "custom.example", "zoneRecords": "[]",
+        })
+        self.assertEqual(review.holder, ACCOUNT["name"])
+        configurations = [
+            data for method, path, data in self.client.calls if method == "POST" and path.endswith("/configuration")
+        ]
+        self.assertEqual(configurations, [{"label": "OWNER_LEGAL_AGE", "value": "true"}])
 
     def test_requires_explicit_consent_and_an_unchanged_review(self):
         with self.assertRaisesRegex(api.ServiceError, "required_field"):

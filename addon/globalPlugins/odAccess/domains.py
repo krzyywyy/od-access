@@ -13,9 +13,16 @@ from .api import APIError, Client, ConnectionError, Credentials, ServiceError, o
 
 REGIONS = ("PL", "CZ", "DE", "ES", "EU", "FI", "FR", "GB", "IE", "IT", "LT", "MA", "NL", "PT", "SN", "TN")
 DEFAULT_EXTENSIONS = "pl, com, eu"
-OPTIONAL_SETTINGS = {"OWNER_CONTACT", "ADMIN_ACCOUNT", "TECH_ACCOUNT", "DNS"}
+# OVHcloud uses the cart owner's account for contacts and provisions the DNS
+# zone when these custom settings are omitted.
+DEFAULT_ORDER_SETTINGS = {
+    "ownercontact", "adminaccount", "techaccount", "billingaccount",
+    "dns", "dnsservers", "nameservers", "dnszone",
+    "zonefile", "dnszonefile", "zonerecords", "dnszonerecords", "dnsrecords",
+}
+# Some documented responses omit the required flag for registry requirements.
+MANDATORY_IF_PRESENT = {"OWNER_LEGAL_AGE", "ACCEPT_CONDITIONS", "REASON", "CLAIMS_NOTICE", "PROTECTED_CODE"}
 YEAR = re.compile(r"P([1-9][0-9]*)Y\Z")
-CONTACT = re.compile(r"(?:/(?:me|domain)/contact/)?([1-9][0-9]*)\Z")
 
 
 def _ascii(name):
@@ -63,7 +70,6 @@ class Offer:
 class Requirement:
     label: str
     kind: str
-    required: bool
 
 
 @dataclass(frozen=True)
@@ -251,32 +257,20 @@ class Domains:
             raise ServiceError("unexpected_reply")
         fields = self.client.get(item_path + "/requiredConfiguration")
         requirements = tuple(
-            Requirement(
-                field["label"], (field.get("type") or "string").lower(),
-                bool(field.get("required", True)) and field["label"] not in OPTIONAL_SETTINGS,
-            )
+            Requirement(field["label"], (field.get("type") or "string").lower())
             for field in fields
+            if field.get("required", field["label"] in MANDATORY_IF_PRESENT)
+            and re.sub(r"[\s_-]+", "", field["label"]).casefold() not in DEFAULT_ORDER_SETTINGS
         )
         return Draft(cart_id, item_id, current, duration, requirements)
 
     def review(self, draft, values):
-        holder = self.account["name"]
         configuration = _numbered_path(draft.path + "/item", draft.item_id) + "/configuration"
         prepared = []
         for requirement in draft.requirements:
             value = values.get(requirement.label, "").strip()
             if not value:
-                if requirement.required:
-                    raise ServiceError("required_field", requirement.label)
-                continue
-            if requirement.label == "OWNER_CONTACT":
-                match = CONTACT.fullmatch(value)
-                if not match:
-                    raise ServiceError("invalid_contact")
-                value = "/me/contact/" + match[1]
-                contact = self.client.get(value)
-                name = " ".join(filter(None, (contact.get("firstName"), contact.get("lastName"))))
-                holder = contact.get("organisationName") or (name.strip() or match[1])
+                raise ServiceError("required_field", requirement.label)
             if requirement.kind == "json":
                 try:
                     value = json.dumps(json.loads(value), allow_nan=False, ensure_ascii=False, separators=(",", ":"))
@@ -285,7 +279,7 @@ class Domains:
             prepared.append({"label": requirement.label, "value": value})
         for setting in prepared:
             self.client.post(configuration, setting)
-        return self._quote(draft, holder, check_payment=True)
+        return self._quote(draft, self.account["name"], check_payment=True)
 
     def _quote(self, draft, holder, check_payment=False):
         data = self.client.get(draft.path + "/checkout")
